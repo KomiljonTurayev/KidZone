@@ -715,6 +715,48 @@ describe('profiles/{profileId}/progress/{gameId}', () => {
   });
 });
 
+describe('users/{uid}/activity_events/{eventId}', () => {
+  const eventPath = `users/${OWNER_UID}/activity_events/event-1`;
+  const event = () => ({
+    profileId: 'profile-1',
+    eventType: 'game_ended',
+    gameId: 'math',
+    durationSeconds: 45,
+    occurredAt: firebase.firestore.FieldValue.serverTimestamp(),
+  });
+
+  test('owner can write a valid event only after opting in', async () => {
+    await seed((db) => db.doc(`users/${OWNER_UID}`).set({ activityMonitoringConsent: true }));
+    await assertSucceeds(ownerCtx().firestore().doc(eventPath).set(event()));
+
+    await seed((db) => db.doc(`users/${OWNER_UID}`).set({ activityMonitoringConsent: false }));
+    await assertFails(ownerCtx().firestore().doc(`users/${OWNER_UID}/activity_events/event-2`).set(event()));
+  });
+
+  test('events cannot be written for another user or contain arbitrary fields', async () => {
+    await seed((db) => db.doc(`users/${OWNER_UID}`).set({ activityMonitoringConsent: true }));
+    await assertFails(otherCtx().firestore().doc(eventPath).set(event()));
+    await assertFails(ownerCtx().firestore().doc(eventPath).set({ ...event(), childName: 'Name' }));
+  });
+
+  test('event updates are denied but owners can delete their own records', async () => {
+    await seed((db) => Promise.all([
+      db.doc(`users/${OWNER_UID}`).set({ activityMonitoringConsent: true }),
+      db.doc(eventPath).set({ profileId: 'profile-1', eventType: 'game_ended', occurredAt: new Date() }),
+    ]));
+    await assertFails(ownerCtx().firestore().doc(eventPath).set(event(), { merge: true }));
+    await assertSucceeds(ownerCtx().firestore().doc(eventPath).delete());
+  });
+
+  test('only an admin can read activity events', async () => {
+    await seed((db) => db.doc(eventPath).set({
+      profileId: 'profile-1', eventType: 'game_ended', occurredAt: new Date(),
+    }));
+    await assertFails(ownerCtx().firestore().doc(eventPath).get());
+    await assertSucceeds(claimAdminCtx().firestore().doc(eventPath).get());
+  });
+});
+
 // ---- deleted accounts --------------------------------------------------------
 
 describe('a deleted account', () => {

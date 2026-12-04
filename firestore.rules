@@ -25,6 +25,32 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/families/$(ownerUid)/members/$(request.auth.uid));
     }
 
+    function hasActivityMonitoringConsent(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.activityMonitoringConsent == true;
+    }
+
+    function isValidActivityEvent(data) {
+      return data.keys().hasOnly([
+          'profileId', 'eventType', 'occurredAt', 'sessionId', 'gameId',
+          'durationSeconds', 'level', 'errorCode'
+        ]) &&
+        data.keys().hasAll(['profileId', 'eventType', 'occurredAt']) &&
+        data.profileId is string && data.profileId.matches('^[A-Za-z0-9_-]{1,64}$') &&
+        data.eventType in [
+          'session_started', 'session_ended', 'game_started', 'game_ended',
+          'level_reached', 'error', 'crash'
+        ] &&
+        data.occurredAt == request.time &&
+        (!('sessionId' in data) || (data.sessionId is string && data.sessionId.matches('^[A-Za-z0-9_-]{1,64}$'))) &&
+        (!('gameId' in data) || (data.gameId is string && data.gameId.matches('^[A-Za-z0-9_-]{1,64}$'))) &&
+        (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400)) &&
+        (!('level' in data) || (data.level is int && data.level >= 1 && data.level <= 10000)) &&
+        (!('errorCode' in data) || data.errorCode in [
+          'webview_network_error', 'webview_http_error', 'webview_renderer_gone', 'uncaught_exception'
+        ]);
+    }
+
     // familyOwner links a member to a family; only the backend may set or change it.
     function keepsFamilyOwner() {
       return !('familyOwner' in request.resource.data) ||
@@ -136,6 +162,17 @@ service cloud.firestore {
           allow create, update: if ((ownerCanWrite(uid) || isFamilyMember(uid)) && isValidProgressWrite(request.resource.data)) || isAdmin();
           allow delete: if isOwner(uid) || isAdmin();
         }
+      }
+
+      // Admin activity monitoring is opt-in. Events contain IDs and bounded technical
+      // categories only; user-owned writes cannot target another account or alter events.
+      match /activity_events/{eventId} {
+        allow read: if isAdmin();
+        allow create: if ownerCanWrite(uid) &&
+          hasActivityMonitoringConsent(uid) &&
+          isValidActivityEvent(request.resource.data);
+        allow update: if false;
+        allow delete: if isOwner(uid) || isAdmin();
       }
     }
 

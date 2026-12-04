@@ -317,6 +317,7 @@ fun MainScreen(
                             evalJs = mgr::evaluateJavascript,
                             activity = context as Activity
                         )
+                        mgr.onActivityError = statsManager::onAppError
                         mgr.onExternalLink = { cb().onExternalLink(it) }
                         mgr.setup(nativeBridge, "AndroidBridge")
                         mgr.addInterface(

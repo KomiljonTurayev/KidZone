@@ -6,6 +6,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
+import uz.kidzone.app.auth.AuthGraph
 
 class ParentalStatsManager {
 
@@ -33,6 +35,10 @@ class ParentalStatsManager {
     private val profileId: String get() = profileIdOf()
     private var sessionStartMs: Long = 0L
     private val sessionGames: MutableList<String> = mutableListOf()
+    private var monitoringSessionId: String? = null
+    private var monitoringSessionStarted = false
+    private var currentGameId: String? = null
+    private var currentGameStartMs = 0L
 
     /**
      * Follows the active profile (`active_profile_id`), so the session being recorded and the
@@ -52,14 +58,33 @@ class ParentalStatsManager {
     }
 
     fun onSessionStart() {
+        if (sessionStartMs != 0L) onSessionEnd()
         sessionStartMs = System.currentTimeMillis()
         sessionGames.clear()
+        monitoringSessionId = UUID.randomUUID().toString()
+        monitoringSessionStarted = false
+        ensureMonitoringSessionStarted()
     }
 
     fun onSessionEnd() {
         if (sessionStartMs == 0L) return
-        val elapsed = ((System.currentTimeMillis() - sessionStartMs) / 60_000L).toInt()
+        val endedAt = System.currentTimeMillis()
+        val elapsedMs = endedAt - sessionStartMs
+        closeCurrentGame(endedAt)
+        ensureMonitoringSessionStarted()
+        if (monitoringSessionStarted && FirestoreSync.monitoringEnabled) {
+            FirestoreSync.getInstance().recordActivity(
+                AuthGraph.currentUid,
+                profileId,
+                "session_ended",
+                sessionId = monitoringSessionId,
+                durationSeconds = elapsedMs.coerceAtLeast(0L) / 1000L,
+            )
+        }
+        val elapsed = (elapsedMs / 60_000L).toInt()
         sessionStartMs = 0L
+        monitoringSessionId = null
+        monitoringSessionStarted = false
         if (elapsed <= 0) return
         val key = todayPtKey(profileId)
         prefs.edit().putInt(key, prefs.getInt(key, 0) + elapsed).apply()
@@ -67,6 +92,18 @@ class ParentalStatsManager {
 
     fun onGameLaunched(gameId: String?) {
         if (gameId.isNullOrEmpty()) return
+        val now = System.currentTimeMillis()
+        closeCurrentGame(now)
+        currentGameId = gameId
+        currentGameStartMs = now
+        ensureMonitoringSessionStarted()
+        FirestoreSync.getInstance().recordActivity(
+            AuthGraph.currentUid,
+            profileId,
+            "game_started",
+            sessionId = monitoringSessionId,
+            gameId = gameId,
+        )
         if (!sessionGames.contains(gameId)) sessionGames.add(gameId)
         val key = todayGlKey(profileId)
         val existing = prefs.getString(key, "") ?: ""
@@ -121,4 +158,44 @@ class ParentalStatsManager {
 
     fun getTodayGames(): List<String> =
         parseList(prefs.getString(todayGlKey(profileId), "") ?: "")
+
+    fun onMonitoringConsentChanged() {
+        ensureMonitoringSessionStarted()
+    }
+
+    fun onAppError(errorCode: String) {
+        FirestoreSync.getInstance().recordActivity(
+            AuthGraph.currentUid,
+            profileId,
+            "error",
+            sessionId = monitoringSessionId,
+            errorCode = errorCode,
+        )
+    }
+
+    private fun ensureMonitoringSessionStarted() {
+        val sessionId = monitoringSessionId ?: return
+        if (monitoringSessionStarted || !FirestoreSync.monitoringEnabled) return
+        monitoringSessionStarted = FirestoreSync.getInstance().recordActivity(
+            AuthGraph.currentUid,
+            profileId,
+            "session_started",
+            sessionId = sessionId,
+        )
+    }
+
+    private fun closeCurrentGame(endedAt: Long) {
+        val gameId = currentGameId ?: return
+        ensureMonitoringSessionStarted()
+        FirestoreSync.getInstance().recordActivity(
+            AuthGraph.currentUid,
+            profileId,
+            "game_ended",
+            sessionId = monitoringSessionId,
+            gameId = gameId,
+            durationSeconds = ((endedAt - currentGameStartMs).coerceAtLeast(0L) / 1000L),
+        )
+        currentGameId = null
+        currentGameStartMs = 0L
+    }
 }

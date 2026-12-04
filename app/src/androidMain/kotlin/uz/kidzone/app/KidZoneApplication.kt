@@ -74,6 +74,7 @@ class KidZoneApplication : Application() {
                 ProfileCloudSyncListener(db.profileDao(), ProfileSyncManager(firestore), appScope, PrefsLocalProfilesOwner(prefs)),
             ),
         )
+        installActivityCrashMarker(prefs)
         // Everyone starts as a guest: the app is fully usable without signing in.
         // Children too (Uzbek speech needs a session), but only after the age screen.
         appScope.launch {
@@ -100,6 +101,20 @@ class KidZoneApplication : Application() {
             .distinctUntilChanged()
             .filter { it }
             .collect { FcmTokenManager.registerToken(AuthGraph.currentUid, FirestoreSync.init(this)) }
+    }
+
+    private fun installActivityCrashMarker(prefs: SharedPreferences) {
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            val uid = AuthGraph.currentUid
+            if (FirestoreSync.monitoringEnabled && uid != null) {
+                prefs.edit()
+                    .putString("pending_activity_crash_uid", uid)
+                    .putString("pending_activity_crash_profile", prefs.getString("active_profile_id", "default"))
+                    .commit()
+            }
+            previousHandler?.uncaughtException(thread, error)
+        }
     }
 
     private fun createNotificationChannel() {

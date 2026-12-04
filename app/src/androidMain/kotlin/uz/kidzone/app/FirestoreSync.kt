@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.ListenerRegistration
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,11 +19,19 @@ open class FirestoreSync internal constructor(private val db: FirebaseFirestore?
 
     companion object {
         private const val TAG = "FirestoreSync"
+        private val ACTIVITY_EVENT_TYPES = setOf(
+            "session_started", "session_ended", "game_started", "game_ended",
+            "level_reached", "error", "crash",
+        )
+        private val ACTIVITY_ERROR_CODES = setOf(
+            "webview_network_error", "webview_http_error", "webview_renderer_gone", "uncaught_exception",
+        )
 
         @Volatile private var instance: FirestoreSync? = null
 
-        /** Families Policy: a child playing as a guest stores nothing in Firestore. Set by the Application. */
+        /** Blocks regular guest sync for restricted ages; activity events use explicit parent consent. */
         @Volatile var writesBlocked: () -> Boolean = { false }
+        @Volatile var monitoringEnabled: Boolean = false
 
         @JvmStatic
         @Synchronized
@@ -70,6 +79,100 @@ open class FirestoreSync internal constructor(private val db: FirebaseFirestore?
     )
 
     fun isAvailable(): Boolean = db != null
+
+    fun setActivityMonitoringConsent(uid: String?, enabled: Boolean, onDone: (Boolean) -> Unit) {
+        if (!isAvailable() || uid == null) {
+            onDone(false)
+            return
+        }
+        val ref = db!!.collection("users").document(uid)
+        ref.get().addOnSuccessListener { snapshot ->
+            val data = mutableMapOf<String, Any>(
+                "activityMonitoringConsent" to enabled,
+                "lastActiveAt" to FieldValue.serverTimestamp(),
+            )
+            if (!snapshot.exists()) {
+                data["status"] = "active"
+                data["createdAt"] = FieldValue.serverTimestamp()
+            } else if (!snapshot.contains("status")) {
+                data["status"] = "active"
+            }
+            if (enabled) {
+                data["activityMonitoringConsentAt"] = FieldValue.serverTimestamp()
+            } else {
+                data["activityMonitoringConsentAt"] = FieldValue.delete()
+            }
+            ref.set(data, SetOptions.merge())
+                .addOnSuccessListener {
+                    monitoringEnabled = enabled
+                    onDone(true)
+                }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "setActivityMonitoringConsent failed: ${e.message}")
+                    onDone(false)
+                }
+        }
+            .addOnFailureListener { e ->
+                Log.e(TAG, "setActivityMonitoringConsent read failed: ${e.message}")
+                onDone(false)
+            }
+    }
+
+    fun listenActivityMonitoringConsent(uid: String, onChange: (Boolean) -> Unit): AutoCloseable {
+        val registration: ListenerRegistration = db!!.collection("users").document(uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "listenActivityMonitoringConsent failed: ${error.message}")
+                    monitoringEnabled = false
+                    onChange(false)
+                } else {
+                    val enabled = snapshot?.getBoolean("activityMonitoringConsent") == true
+                    monitoringEnabled = enabled
+                    onChange(enabled)
+                }
+            }
+        return AutoCloseable { registration.remove() }
+    }
+
+    fun recordActivity(
+        uid: String?,
+        profileId: String,
+        eventType: String,
+        sessionId: String? = null,
+        gameId: String? = null,
+        durationSeconds: Long? = null,
+        level: Int? = null,
+        errorCode: String? = null,
+    ): Boolean {
+        if (!monitoringEnabled || !isAvailable() || uid.isNullOrBlank() ||
+            !profileId.matches(Regex("[A-Za-z0-9_-]{1,64}")) ||
+            eventType !in ACTIVITY_EVENT_TYPES ||
+            gameId?.matches(Regex("[A-Za-z0-9_-]{1,64}")) == false ||
+            durationSeconds?.let { it < 0L || it > 86_400L } == true ||
+            level?.let { it !in 1..10_000 } == true ||
+            errorCode?.let { it !in ACTIVITY_ERROR_CODES } == true
+        ) return false
+
+        val data = mutableMapOf<String, Any>(
+            "profileId" to profileId,
+            "eventType" to eventType,
+            "occurredAt" to FieldValue.serverTimestamp(),
+        )
+        sessionId?.let { if (it.matches(Regex("[A-Za-z0-9_-]{1,64}"))) data["sessionId"] = it }
+        gameId?.let { data["gameId"] = it }
+        durationSeconds?.let { data["durationSeconds"] = it }
+        level?.let { data["level"] = it }
+        errorCode?.let { data["errorCode"] = it }
+
+        db!!.collection("users").document(uid).collection("activity_events").add(data)
+            .addOnFailureListener { e -> Log.e(TAG, "recordActivity failed: ${e.message}") }
+        if (eventType == "session_started") {
+            db!!.collection("users").document(uid)
+                .set(mapOf("lastActiveAt" to FieldValue.serverTimestamp()), SetOptions.merge())
+                .addOnFailureListener { e -> Log.e(TAG, "activity lastActiveAt update failed: ${e.message}") }
+        }
+        return true
+    }
 
     /** Package-private for BanChecker and ParentalDashboardActivity. */
     fun getDb(): FirebaseFirestore? = db
@@ -230,8 +333,9 @@ open class FirestoreSync internal constructor(private val db: FirebaseFirestore?
 
     /** Best level of one game; the dashboard on any family device reads it. */
     open fun syncGameProgress(uid: String, profileId: String, gameId: String, level: Int) {
-        if (writesBlocked()) return
         if (!isAvailable()) return
+        recordActivity(uid, profileId, "level_reached", gameId = gameId, level = level)
+        if (writesBlocked()) return
         val data = mapOf<String, Any>(
             "level" to level,
             "updatedAt" to FieldValue.serverTimestamp(),
@@ -242,4 +346,5 @@ open class FirestoreSync internal constructor(private val db: FirebaseFirestore?
             .set(data, SetOptions.merge())
             .addOnFailureListener { e -> Log.w(TAG, "syncGameProgress failed: $e") }
     }
+
 }
