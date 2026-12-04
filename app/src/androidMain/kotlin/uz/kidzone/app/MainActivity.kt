@@ -14,7 +14,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import uz.kidzone.app.agegate.AgeGate
 import uz.kidzone.app.auth.AuthGraph
@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var statsManager: ParentalStatsManager
     private lateinit var systemUiHelper: SystemUiHelper
     private lateinit var firestoreSync: FirestoreSync
+    private var monitoringConsentListener: AutoCloseable? = null
     private val kzPrefs by lazy { getSharedPreferences("kz_prefs", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,9 +58,19 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             AgeGate.awaitCompleted()
             AuthGraph.auth.state
-                .mapNotNull { it.uid }
+                .map { it.uid }
                 .distinctUntilChanged()
-                .collect { uid -> checkAccountStatus(uid) }
+                .collect { uid ->
+                    monitoringConsentListener?.close()
+                    FirestoreSync.monitoringEnabled = false
+                    if (uid != null) {
+                        checkAccountStatus(uid)
+                        monitoringConsentListener = firestoreSync.listenActivityMonitoringConsent(uid) {
+                            statsManager.onMonitoringConsentChanged()
+                            flushPendingActivityCrash(uid)
+                        }
+                    }
+                }
         }
         lifecycleScope.launch {
             AgeGate.awaitCompleted()
@@ -93,6 +104,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun flushPendingActivityCrash(uid: String) {
+        if (!FirestoreSync.monitoringEnabled || kzPrefs.getString("pending_activity_crash_uid", null) != uid) return
+        val profileId = kzPrefs.getString("pending_activity_crash_profile", "default") ?: "default"
+        if (firestoreSync.recordActivity(uid, profileId, "crash", errorCode = "uncaught_exception")) {
+            kzPrefs.edit()
+                .remove("pending_activity_crash_uid")
+                .remove("pending_activity_crash_profile")
+                .apply()
+        }
+    }
+
     private fun banUser() {
         if (isFinishing) return
         mainViewModel.setBanned(true)
@@ -110,6 +132,12 @@ class MainActivity : ComponentActivity() {
         statsManager.onSessionEnd()
         MusicManager.pauseMusic()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        monitoringConsentListener?.close()
+        monitoringConsentListener = null
+        super.onDestroy()
     }
 
     private fun checkPendingUrl() {

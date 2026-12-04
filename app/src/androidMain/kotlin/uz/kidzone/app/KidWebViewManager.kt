@@ -39,6 +39,7 @@ class KidWebViewManager(private val webView: WebView) {
      * links are blocked.
      */
     var onExternalLink: ((Uri) -> Unit)? = null
+    var onActivityError: ((String) -> Unit)? = null
 
     fun setLanguage(lang: String) {
         currentLanguage = lang
@@ -137,6 +138,29 @@ class KidWebViewManager(private val webView: WebView) {
     }
 
     private inner class InternalWebViewClient : WebViewClient() {
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: android.webkit.WebResourceError,
+        ) {
+            if (request.isForMainFrame) onActivityError?.invoke("webview_network_error")
+            super.onReceivedError(view, request, error)
+        }
+
+        override fun onReceivedHttpError(
+            view: WebView,
+            request: WebResourceRequest,
+            errorResponse: android.webkit.WebResourceResponse,
+        ) {
+            if (request.isForMainFrame) onActivityError?.invoke("webview_http_error")
+            super.onReceivedHttpError(view, request, errorResponse)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            onActivityError?.invoke("webview_renderer_gone")
+            return super.onRenderProcessGone(view, detail)
+        }
+
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val intercepted = assetLoader.shouldInterceptRequest(request.url)
             return intercepted ?: super.shouldInterceptRequest(view, request)
