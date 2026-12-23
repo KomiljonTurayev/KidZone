@@ -62,7 +62,7 @@ class KidzoViewModel(val agent: KidzoAgent) : ViewModel() {
     private var spokenToName = ""
     private var speechRequest = 0 // main thread only
 
-    fun requestRecommendations() { agent.requestRecommendations() }
+    fun requestRecommendations(lang: String) { agent.requestRecommendations(lang) }
 
     /**
      * Greets in [lang]. The view model is created before the app language is known, so the sheet

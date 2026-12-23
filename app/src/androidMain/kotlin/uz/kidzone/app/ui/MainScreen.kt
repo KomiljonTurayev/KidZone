@@ -203,7 +203,8 @@ fun MainScreen(
     fun aiAvailable(): Boolean = featureGate.isAvailable(AccountFeature.AI_COMPANION)
     fun openKidzo() {
         if (!aiAvailable()) return requireAccount(AccountFeature.AI_COMPANION)
-        kidzoViewModel?.requestRecommendations()
+        val lang = profileViewModel.activeProfile.value?.language ?: prefs.getString("kz_lang", "uz") ?: "uz"
+        kidzoViewModel?.requestRecommendations(lang)
         showKidzoSheet = true
     }
     LaunchedEffect(unlockedFeature) {
