@@ -484,6 +484,8 @@ class SongManager extends ContentManager {
 }
 
 class GameManager {
+    static MIN_PLAY_MS = 15000;
+
     constructor(games, ui, translator) {
         this.games = games;
         this.ui = ui;
@@ -639,6 +641,7 @@ class GameManager {
         }
 
         this.currentGameId = g.id;
+        this.gameOpenedAt = Date.now();
 
         const titleEl = document.getElementById("gv-title");
         const backEl = document.getElementById("gvb-txt");
@@ -668,9 +671,14 @@ class GameManager {
         const frameEl = document.getElementById("gv-frame");
         if (gvEl) gvEl.classList.add("h");
         if (frameEl) frameEl.src = "";
-        if (window.AndroidBridge) window.AndroidBridge.showBanner();
+        if (window.AndroidBridge) {
+            window.AndroidBridge.showBanner();
+            if (window.AndroidBridge.gameClosed) window.AndroidBridge.gameClosed();
+        }
 
-        const game = this.games.find(g => g.id === this.currentGameId);
+        // Opening a game and leaving at once earns no stars and completes no daily task.
+        const played = Date.now() - this.gameOpenedAt >= GameManager.MIN_PLAY_MS;
+        const game = played && this.games.find(g => g.id === this.currentGameId);
         this.currentGameId = null;
         if (game) {
             const earned = game.pts || 20;

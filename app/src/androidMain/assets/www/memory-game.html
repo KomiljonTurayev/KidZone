@@ -632,6 +632,7 @@ let diff = "easy";
 let cards = [], flipped = [], matched = 0;
 let tries = 0, score = 0, timeLeft = 60;
 let canFlip = true, timerInterval = null, gameStarted = false;
+let roundTimeout = null; // pending pair check or win screen, dropped when a new round starts
 let startTime = 0;
 let best = parseInt(localStorage.getItem("memoBest") || "0");
 let audioCtx = null;
@@ -740,7 +741,7 @@ function flipCard(card) {
     tries++;
     document.getElementById("tries-val").textContent = tries;
     canFlip = false;
-    setTimeout(checkMatch, 700);
+    roundTimeout = setTimeout(checkMatch, 700);
   }
 }
 
@@ -760,7 +761,7 @@ function checkMatch() {
     burst(a);
 
     if (matched === DIFFICULTY[diff].pairs) {
-      setTimeout(winGame, 500);
+      roundTimeout = setTimeout(winGame, 500);
     }
   } else {
     // WRONG
@@ -879,6 +880,8 @@ function changeDiff(d) {
 
 function initGame() {
   clearInterval(timerInterval);
+  clearTimeout(roundTimeout);
+  canFlip = true;
   flipped = []; matched = 0; tries = 0; score = 0; gameStarted = false;
   document.getElementById("score-val").textContent = "0";
   document.getElementById("tries-val").textContent = "0";

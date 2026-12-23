@@ -23,6 +23,7 @@ internal class NativeBridge(
     private val isAiAvailable: () -> Boolean,
     private val onAiLocked: () -> Unit,
     private val onGameLaunched: (String) -> Unit,
+    private val onGameClosed: () -> Unit,
     /** A child reached a new best level in a game (Faza 18); checked in GameProgressRepository. */
     private val onLevelReached: (String, Int) -> Unit,
     /** The 🌙/☀️ button on the home screen: "light" or "dark". */
@@ -232,6 +233,11 @@ internal class NativeBridge(
             viewModel.setInGame(true)
             onGameLaunched(gameId)
         }
+    }
+
+    @android.webkit.JavascriptInterface
+    fun gameClosed() {
+        onMain { onGameClosed() }
     }
 
     @android.webkit.JavascriptInterface
