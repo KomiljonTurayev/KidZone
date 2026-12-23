@@ -121,8 +121,8 @@ android {
         targetSdk = 36
         val propVersionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull()
         val propVersionName = project.findProperty("versionName")?.toString()
-        versionCode = propVersionCode ?: 10607
-        versionName = propVersionName ?: "1.6.7"
+        versionCode = propVersionCode ?: 10609
+        versionName = propVersionName ?: "1.6.8"
     }
 
     val keystoreProps = Properties()
