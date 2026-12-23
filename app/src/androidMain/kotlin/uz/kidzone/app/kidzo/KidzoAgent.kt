@@ -56,7 +56,7 @@ class KidzoAgent private constructor(
     fun getCurrentState(): KidzoState = _state.value
 
     /** FAB pressed: IDLE → THINKING → RECOMMENDATIONS */
-    fun requestRecommendations() {
+    fun requestRecommendations(lang: String) {
         val gen = ++callGeneration
         setState(KidzoState.THINKING, null)
 
@@ -75,7 +75,7 @@ class KidzoAgent private constructor(
                 var cardList = enrich(parsed, itemMap)
                 if (cardList.isEmpty()) {
                     cardList = top5.map { item ->
-                        ContentCard(item.id, item.titleUz, item.emoji, typeOf(item.id))
+                        ContentCard(item.id, item.getTitle(lang), item.emoji, typeOf(item.id))
                     }
                 }
                 setState(KidzoState.RECOMMENDATIONS, cardList)
