@@ -159,6 +159,9 @@ class ParentalStatsManager {
     fun getTodayGames(): List<String> =
         parseList(prefs.getString(todayGlKey(profileId), "") ?: "")
 
+    /** Back on the home screen: the game's time ends here, not at the next game or session end. */
+    fun onGameClosed() = closeCurrentGame(System.currentTimeMillis())
+
     fun onMonitoringConsentChanged() {
         ensureMonitoringSessionStarted()
     }

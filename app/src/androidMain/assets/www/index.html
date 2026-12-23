@@ -1261,7 +1261,7 @@
       <span class="sec-icon">🎮</span>
       <span class="sec-title" id="grid-title">All Games</span>
       <span class="sec-badge" id="grid-count">36</span>
-      <button class="sec-more" onclick="showToast('Ko\'proq o\'yin tez orada! 🚀')">More →</button>
+      <button class="sec-more" id="grid-more" onclick="showToast(T[app.translator.lang].moreSoon)">More →</button>
     </div>
     <div id="game-grid"></div>
 
@@ -1466,7 +1466,7 @@
         heroH:"Oila bilan birga<br>O'ynang! 👨‍👩‍👧",
         heroP:"Farzandingiz bilan birga o'rganing va yutuqlarga erishing",
         catTitle:"Birgalikda o'ynaymiz",
-        gridTitle:"Oila uchun o'yinlar",
+        gridTitle:"Oila uchun o'yinlar", more:"Yana →", moreSoon:"Ko'proq o'yin tez orada! 🚀",
         featTitle:"Eng Mashhur",
         nb:["Asosiy","Oila","O'rganish","Yulduzlar","Ota-ona"],
         cats: ["Hammasi", "O'rganish", "Matematik", "Ranglar", "Musiqa", "Bosh qotirma", "Sport", "Tabiat"],
@@ -1530,7 +1530,7 @@
         heroH:"Играйте всей<br>Семьей! 👨‍👩‍👧",
         heroP:"Учитесь и побеждайте вместе с вашим ребенком",
         catTitle:"Играем вместе",
-        gridTitle:"Семейные игры",
+        gridTitle:"Семейные игры", more:"Ещё →", moreSoon:"Скоро будет больше игр! 🚀",
         featTitle:"Самые Популярные",
         nb:["Главная","Семья","Учиться","Звезды","Родители"],
         cats: ["Все", "Обучение", "Математика", "Цвета", "Музыка", "Пазлы", "Спорт", "Природа"],
@@ -1594,7 +1594,7 @@
         heroH:"Play Together<br>with Family! 👨‍👩‍👧",
         heroP:"Learn and achieve results together with your child",
         catTitle:"Co-op Games",
-        gridTitle:"Games for Family",
+        gridTitle:"Games for Family", more:"More →", moreSoon:"More games coming soon! 🚀",
         featTitle:"Most Popular",
         nb:["Home","Family","Learn","Stars","Parents"],
         cats: ["All", "Learn", "Math", "Colors", "Music", "Puzzles", "Sport", "Nature"],
@@ -1939,6 +1939,7 @@
         if (mascotMsg && t.mascotMsg) mascotMsg.textContent = t.mascotMsg;
         document.getElementById("cat-title").textContent = t.catTitle;
         document.getElementById("grid-title").textContent = t.gridTitle;
+        document.getElementById("grid-more").textContent = t.more;
 
         const featTitleEl = document.getElementById('feat-title');
         if (featTitleEl) featTitleEl.textContent = t.featTitle;

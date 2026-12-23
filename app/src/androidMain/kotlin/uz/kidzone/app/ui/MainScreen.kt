@@ -309,6 +309,7 @@ fun MainScreen(
                             onAiLocked = { cb().onAiLocked() },
                             // Feeds the parent dashboard's "games played today".
                             onGameLaunched = statsManager::onGameLaunched,
+                            onGameClosed = statsManager::onGameClosed,
                             onThemeModeChanged = { cb().onThemeModeChanged(it) },
                             onLevelReached = { gameId, level -> cb().onLevelReached(gameId, level) },
                             onLanguageChanged = { cb().onLanguageChanged(it) },
