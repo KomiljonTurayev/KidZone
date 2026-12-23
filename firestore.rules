@@ -122,7 +122,8 @@ service cloud.firestore {
       // Owner can initialize their profile with status=active or no status; cannot forge other statuses
       allow create: if (ownerCanWrite(uid) && (!('status' in request.resource.data) || request.resource.data.status == 'active') && keepsFamilyOwner()) || isAdmin();
       // Owner cannot alter status field once set (cannot unban themselves); only admin can change status
-      allow update: if (ownerCanWrite(uid) && (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) && keepsFamilyOwner()) || isAdmin();
+      // A missing status counts as active: the push token write can create the doc before the profile sync does
+      allow update: if (ownerCanWrite(uid) && request.resource.data.get('status', 'active') == resource.data.get('status', 'active') && keepsFamilyOwner()) || isAdmin();
       allow delete: if isAdmin();
 
       match /profiles/{profileId} {

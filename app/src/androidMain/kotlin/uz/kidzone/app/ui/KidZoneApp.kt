@@ -62,7 +62,8 @@ fun KidZoneApp(
     // The home WebView survives trips to other screens; it goes away with the app UI.
     val homeWebView = remember { HomeWebViewHolder() }
     DisposableEffect(homeWebView) { onDispose { homeWebView.destroy() } }
-    val onboardingDone = prefs.getBoolean("kz_onboarding_done", false)
+    // Read once, like ageGateDone: a start destination that changes mid-session resets the NavHost.
+    val onboardingDone = remember { prefs.getBoolean("kz_onboarding_done", false) }
     val context = LocalContext.current
 
     val profileRepository = remember {

@@ -176,6 +176,18 @@ describe('users/{uid}', () => {
     );
   });
 
+  test('owner can add status=active to a doc the push token created without one', async () => {
+    const ref = ownerCtx().firestore().collection('users').doc(OWNER_UID);
+    await assertSucceeds(ref.set({ fcmToken: 't' }, { merge: true }));
+    await assertFails(ref.set({ status: 'banned' }, { merge: true }));
+    await assertSucceeds(ref.set({ activityMonitoringConsent: true, status: 'active' }, { merge: true }));
+  });
+
+  test('owner CANNOT self-unban by overwriting the doc without status', async () => {
+    await seed((db) => db.collection('users').doc(OWNER_UID).set({ status: 'banned' }));
+    await assertFails(ownerCtx().firestore().collection('users').doc(OWNER_UID).set({ displayName: 'x' }));
+  });
+
   test('admin can change a user\'s status (ban them)', async () => {
     await seed((db) => db.collection('users').doc(OWNER_UID).set({ status: 'active' }));
     await assertSucceeds(
